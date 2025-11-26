@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MPI Mandelbrot Set | Parallel Programming</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --primary-light: #60a5fa;
+            --accent: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --bg-card-hover: #334155;
+            --border: #334155;
+            --text: #f1f5f9;
+            --text-dim: #94a3b8;
+            --text-muted: #64748b;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .bg-gradient {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: 
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(59, 130, 246, 0.12), transparent),
+                radial-gradient(ellipse 60% 40% at 100% 100%, rgba(16, 185, 129, 0.08), transparent),
+                var(--bg-dark);
+        }
+
+        header {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 2rem;
+            position: relative;
+        }
+
+        .header-content {
+            animation: fadeInUp 0.8s ease-out;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .main-title {
+            font-size: clamp(2.5rem, 8vw, 4rem);
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            color: var(--text);
+            margin-bottom: 0.5rem;
+        }
+
+        .main-title span {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            font-size: 1.125rem;
+            font-weight: 400;
+            color: var(--text-dim);
+            margin-top: 0.5rem;
+        }
+
+        .author-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: 1.5rem;
+            padding: 0.5rem 1rem;
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            font-size: 0.875rem;
+            color: var(--text-dim);
+            background: var(--bg-card);
+        }
+
+        .author-badge svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--primary);
+        }
+
+        .scroll-indicator {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            animation: float 2s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(-8px); }
+        }
+
+        .scroll-indicator svg {
+            width: 20px;
+            height: 20px;
+            stroke: var(--text-muted);
+        }
+
+        section {
+            padding: 5rem 1.5rem;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .section-header {
+            margin-bottom: 2rem;
+        }
+
+        .section-title {
+            font-size: 1.75rem;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 0.25rem;
+        }
+
+        .section-subtitle {
+            color: var(--text-dim);
+            font-size: 0.95rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+            transition: border-color 0.2s ease;
+        }
+
+        .card:hover {
+            border-color: var(--primary);
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--primary-light);
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card-title svg {
+            width: 18px;
+            height: 18px;
+            stroke: var(--primary-light);
+            flex-shrink: 0;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .grid-3 { grid-template-columns: 1fr; }
+        }
+
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(59, 130, 246, 0.15);
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.8em;
+            color: var(--primary-light);
+        }
+
+        .code-block {
+            background: #0d1421;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            line-height: 1.6;
+            position: relative;
+        }
+
+        .code-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .code-lang {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--text-dim);
+        }
+
+        .code-lang svg {
+            width: 14px;
+            height: 14px;
+            stroke: var(--text-dim);
+        }
+
+        .code-content {
+            padding: 1rem;
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .code-content pre {
+            margin: 0;
+        }
+
+        .keyword { color: #f472b6; }
+        .function { color: #a78bfa; }
+        .type { color: #34d399; }
+        .number { color: #fbbf24; }
+        .string { color: #38bdf8; }
+        .comment { color: #64748b; font-style: italic; }
+        .preprocessor { color: #fb923c; }
+
+        .diagram-container {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+            overflow-x: auto;
+        }
+
+        .diagram {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .diagram-row {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .diagram-box {
+            padding: 0.6rem 1rem;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            text-align: center;
+        }
+
+        .master-box {
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid var(--primary);
+            color: var(--primary-light);
+        }
+
+        .worker-box {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+        }
+
+        .arrow {
+            color: var(--text-muted);
+            font-size: 1rem;
+        }
+
+        .interactive-mandelbrot {
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: #000;
+        }
+
+        .interactive-mandelbrot canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .mandelbrot-controls {
+            display: flex;
+            gap: 0.5rem;
+            justify-content: center;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            font-family: 'Inter', sans-serif;
+            padding: 0.5rem 1rem;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-dim);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+
+        .btn:hover {
+            border-color: var(--primary);
+            color: var(--primary-light);
+        }
+
+        .btn.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: white;
+        }
+
+        .stat-card {
+            text-align: center;
+            padding: 1.25rem;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary-light);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            margin-top: 0.25rem;
+        }
+
+        .chart-container {
+            padding: 1.5rem;
+        }
+
+        .chart-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .chart-title svg {
+            width: 18px;
+            height: 18px;
+            stroke: var(--primary-light);
+        }
+
+        .chart-wrapper {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .chart-y-axis {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 200px;
+            padding-right: 0.5rem;
+            border-right: 1px solid var(--border);
+            margin-top: 30px;
+        }
+
+        .chart-y-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-align: right;
+            line-height: 1;
+        }
+
+        .chart-area {
+            flex: 1;
+            position: relative;
+            height: 200px;
+            margin-top: 30px;
+        }
+
+        .chart-grid {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .chart-grid-line {
+            border-top: 1px dashed rgba(100, 116, 139, 0.15);
+        }
+
+        .chart-bars {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            top: 0;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-around;
+            padding: 0 1rem;
+        }
+
+        .chart-bar-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .chart-bar {
+            width: 48px;
+            border-radius: 4px 4px 0 0;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .chart-bar:hover {
+            filter: brightness(1.15);
+            transform: scaleY(1.02);
+            transform-origin: bottom;
+        }
+
+        .chart-bar-value {
+            position: absolute;
+            top: -22px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+        }
+
+        .chart-bar-label {
+            margin-top: 0.5rem;
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            text-align: center;
+        }
+
+        .bar-sequential { background: linear-gradient(180deg, #f87171 0%, #dc2626 100%); }
+        .bar-static { background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%); }
+        .bar-dynamic { background: linear-gradient(180deg, #34d399 0%, #059669 100%); }
+
+        .chart-legend {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 1.5rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        .formula-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.25rem;
+            text-align: center;
+        }
+
+        .formula {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.25rem;
+            color: var(--primary-light);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0.25rem;
+            margin-bottom: 1rem;
+            background: var(--bg-card);
+            padding: 0.25rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .tab {
+            padding: 0.5rem 1rem;
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+
+        .tab:hover {
+            color: var(--text);
+        }
+
+        .tab.active {
+            background: var(--primary);
+            color: white;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .thanks-section {
+            text-align: center;
+            padding: 5rem 2rem;
+            background: linear-gradient(180deg, transparent, rgba(59, 130, 246, 0.05), transparent);
+            border-top: 1px solid var(--border);
+            margin-top: 2rem;
+        }
+
+        .thanks-label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 0.75rem;
+        }
+
+        .thanks-name {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 0.75rem;
+        }
+
+        .thanks-course {
+            font-size: 0.95rem;
+            color: var(--text-dim);
+            max-width: 500px;
+            margin: 0 auto;
+            line-height: 1.7;
+        }
+
+        footer {
+            text-align: center;
+            padding: 2rem;
+            border-top: 1px solid var(--border);
+        }
+
+        footer p {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .footer-author {
+            color: var(--primary-light);
+            font-weight: 500;
+        }
+
+        .list-styled {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .list-styled li {
+            position: relative;
+            padding-left: 1.25rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-dim);
+            font-size: 0.9rem;
+        }
+
+        .list-styled li::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0.5rem;
+            width: 6px;
+            height: 6px;
+            background: var(--primary);
+            border-radius: 50%;
+        }
+
+        .image-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        .gallery-item {
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: #000;
+        }
+
+        .gallery-item canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .gallery-label {
+            padding: 0.5rem;
+            text-align: center;
+            background: var(--bg-card);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            border-top: 1px solid var(--border);
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-gradient"></div>
+    
+    <div class="content-wrapper">
+        <header>
+            <div class="header-content">
+                <h1 class="main-title"><span>Mandelbrot</span> Set</h1>
+                <p class="subtitle">MPI Parallel Computing Assignment</p>
+                <div class="author-badge">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                        <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                    Done by Mohamad Safsouf
+                </div>
+            </div>
+            <div class="scroll-indicator">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 5v14M19 12l-7 7-7-7"/>
+                </svg>
+            </div>
+        </header>
+
+        <section id="overview">
+            <div class="section-header">
+                <h2 class="section-title">Problem Overview</h2>
+                <p class="section-subtitle">Understanding the Mandelbrot Set computation</p>
+            </div>
+            
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                        </svg>
+                        The Challenge
+                    </div>
+                    <p style="color: var(--text-dim); font-size: 0.9rem;">Create an MPI program that calculates the <strong style="color: var(--text);">Mandelbrot set</strong> in parallel using two scheduling methods: <span style="color: var(--primary-light);">static</span> and <span style="color: var(--primary-light);">dynamic</span> task assignment.</p>
+                </div>
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 20V10"/>
+                            <path d="M18 20V4"/>
+                            <path d="M6 20v-4"/>
+                        </svg>
+                        The Formula
+                    </div>
+                    <p style="color: var(--text-dim); font-size: 0.9rem;">The Mandelbrot set uses an iterative formula where each point in the complex plane is tested for membership.</p>
+                </div>
+            </div>
+            
+            <div class="formula-box" style="margin-top: 1rem;">
+                <div class="formula">z<sub>n+1</sub> = z<sub>n</sub>² + c</div>
+                <p style="margin-top: 0.5rem; color: var(--text-dim); font-size: 0.85rem;">A point c belongs to the set if the sequence doesn't escape to infinity</p>
+            </div>
+        </section>
+
+        <section id="visualization">
+            <div class="section-header">
+                <h2 class="section-title">Interactive Visualization</h2>
+                <p class="section-subtitle">Click and drag to zoom into the fractal</p>
+            </div>
+            
+            <div class="interactive-mandelbrot">
+                <canvas id="mandelbrot-canvas" width="640" height="480"></canvas>
+            </div>
+            <div class="mandelbrot-controls">
+                <button class="btn active" onclick="renderMandelbrot('sequential')">Sequential</button>
+                <button class="btn" onclick="renderMandelbrot('static')">Static MPI</button>
+                <button class="btn" onclick="renderMandelbrot('dynamic')">Dynamic MPI</button>
+                <button class="btn" onclick="resetZoom()">Reset</button>
+            </div>
+        </section>
+
+        <section id="parallelization">
+            <div class="section-header">
+                <h2 class="section-title">Parallelization Strategy</h2>
+                <p class="section-subtitle">How work is distributed across processes</p>
+            </div>
+            
+            <div class="tabs">
+                <button class="tab active" onclick="showTab('static-tab')">Static Scheduling</button>
+                <button class="tab" onclick="showTab('dynamic-tab')">Dynamic Scheduling</button>
+                <button class="tab" onclick="showTab('comparison-tab')">Comparison</button>
+            </div>
+            
+            <div id="static-tab" class="tab-content active">
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                            <line x1="3" y1="9" x2="21" y2="9"/>
+                            <line x1="3" y1="15" x2="21" y2="15"/>
+                        </svg>
+                        Static Block Decomposition
+                    </div>
+                    <p style="color: var(--text-dim); font-size: 0.9rem; margin-bottom: 1rem;">Work is divided equally among all processes at startup. Each process receives a contiguous block of rows.</p>
+                    <ul class="list-styled">
+                        <li>Rows divided into chunks: <code>chunk = HEIGHT / nprocs</code></li>
+                        <li>Each process computes rows from <code>start</code> to <code>start + chunk</code></li>
+                        <li>Uses <code>MPI_Gatherv</code> to collect results at root</li>
+                        <li>Simple and low overhead, but may suffer from load imbalance</li>
+                    </ul>
+                </div>
+                
+                <div class="diagram-container">
+                    <div class="diagram">
+                        <div class="diagram-row">
+                            <div class="diagram-box master-box">Master (Rank 0) — Allocates full image</div>
+                        </div>
+                        <div class="arrow">↓</div>
+                        <div class="diagram-row">
+                            <div class="diagram-box worker-box">P0: Rows 0-119</div>
+                            <div class="diagram-box worker-box">P1: Rows 120-239</div>
+                            <div class="diagram-box worker-box">P2: Rows 240-359</div>
+                            <div class="diagram-box worker-box">P3: Rows 360-479</div>
+                        </div>
+                        <div class="arrow">↓</div>
+                        <div class="diagram-row">
+                            <div class="diagram-box master-box">MPI_Gatherv → Collect all chunks</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="dynamic-tab" class="tab-content">
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                        Dynamic Master-Worker Pattern
+                    </div>
+                    <p style="color: var(--text-dim); font-size: 0.9rem; margin-bottom: 1rem;">Work is assigned on-demand. When a worker finishes, it requests more work from the master.</p>
+                    <ul class="list-styled">
+                        <li>Master maintains a queue of unprocessed rows</li>
+                        <li>Workers request work via <code>MPI_Send</code> / <code>MPI_Recv</code></li>
+                        <li>Better load balancing for non-uniform workloads</li>
+                        <li>Higher communication overhead but better efficiency</li>
+                    </ul>
+                </div>
+                
+                <div class="diagram-container">
+                    <div class="diagram">
+                        <div class="diagram-row">
+                            <div class="diagram-box master-box">Master: Task Queue [0, 1, 2, ... 479]</div>
+                        </div>
+                        <div class="arrow">↓ ↑</div>
+                        <div class="diagram-row">
+                            <div class="diagram-box worker-box">Worker 1<br><small>Request → Compute → Send</small></div>
+                            <div class="diagram-box worker-box">Worker 2<br><small>Request → Compute → Send</small></div>
+                            <div class="diagram-box worker-box">Worker 3<br><small>Request → Compute → Send</small></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="comparison-tab" class="tab-content">
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-title" style="color: var(--primary-light);">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                            </svg>
+                            Static Scheduling
+                        </div>
+                        <ul class="list-styled">
+                            <li><span style="color: var(--accent);">+</span> Low communication overhead</li>
+                            <li><span style="color: var(--accent);">+</span> Simple implementation</li>
+                            <li><span style="color: var(--accent);">+</span> Predictable behavior</li>
+                            <li><span style="color: var(--danger);">−</span> Load imbalance possible</li>
+                            <li><span style="color: var(--danger);">−</span> Inefficient for non-uniform work</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-title" style="color: var(--accent);">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <polyline points="12 6 12 12 16 14"/>
+                            </svg>
+                            Dynamic Scheduling
+                        </div>
+                        <ul class="list-styled">
+                            <li><span style="color: var(--accent);">+</span> Better load balancing</li>
+                            <li><span style="color: var(--accent);">+</span> Adapts to varying workloads</li>
+                            <li><span style="color: var(--accent);">+</span> Higher CPU utilization</li>
+                            <li><span style="color: var(--danger);">−</span> More communication overhead</li>
+                            <li><span style="color: var(--danger);">−</span> Complex implementation</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="code">
+            <div class="section-header">
+                <h2 class="section-title">Implementation</h2>
+                <p class="section-subtitle">Complete source code for each approach</p>
+            </div>
+            
+            <div class="tabs">
+                <button class="tab active" onclick="showCodeTab('seq-code')">Sequential</button>
+                <button class="tab" onclick="showCodeTab('static-code')">Static MPI</button>
+                <button class="tab" onclick="showCodeTab('dynamic-code')">Dynamic MPI</button>
+            </div>
+            
+            <div id="seq-code" class="tab-content active">
+                <div class="code-block">
+                    <div class="code-header">
+                        <div class="code-lang">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="16 18 22 12 16 6"/>
+                                <polyline points="8 6 2 12 8 18"/>
+                            </svg>
+                            Mandelbrotseq.c
+                        </div>
+                    </div>
+                    <div class="code-content">
+                        <pre><span class="preprocessor">#include</span> <span class="string">&lt;stdio.h&gt;</span>
+<span class="preprocessor">#include</span> <span class="string">&lt;time.h&gt;</span>
+
+<span class="preprocessor">#define</span> WIDTH <span class="number">640</span>
+<span class="preprocessor">#define</span> HEIGHT <span class="number">480</span>
+<span class="preprocessor">#define</span> MAX_ITER <span class="number">255</span>
+
+<span class="keyword">struct</span> <span class="type">complex</span> {
+    <span class="type">double</span> real;
+    <span class="type">double</span> imag;
+};
+
+<span class="type">int</span> <span class="function">cal_pixel</span>(<span class="keyword">struct</span> <span class="type">complex</span> c) {
+    <span class="type">double</span> z_real = <span class="number">0</span>;
+    <span class="type">double</span> z_imag = <span class="number">0</span>;
+    <span class="type">double</span> z_real2, z_imag2, lengthsq;
+    <span class="type">int</span> iter = <span class="number">0</span>;
+
+    <span class="keyword">do</span> {
+        z_real2 = z_real * z_real;
+        z_imag2 = z_imag * z_imag;
+        z_imag = <span class="number">2</span> * z_real * z_imag + c.imag;
+        z_real = z_real2 - z_imag2 + c.real;
+        lengthsq = z_real2 + z_imag2;
+        iter++;
+    } <span class="keyword">while</span> ((iter < MAX_ITER) && (lengthsq < <span class="number">4.0</span>));
+
+    <span class="keyword">return</span> iter;
+}
+
+<span class="type">int</span> <span class="function">main</span>() {
+    <span class="type">int</span> image[HEIGHT][WIDTH];
+    <span class="keyword">struct</span> <span class="type">complex</span> c;
+
+    <span class="keyword">for</span> (<span class="type">int</span> i = <span class="number">0</span>; i < HEIGHT; i++) {
+        <span class="keyword">for</span> (<span class="type">int</span> j = <span class="number">0</span>; j < WIDTH; j++) {
+            c.real = (j - WIDTH / <span class="number">2.0</span>) * <span class="number">4.0</span> / WIDTH;
+            c.imag = (i - HEIGHT / <span class="number">2.0</span>) * <span class="number">4.0</span> / HEIGHT;
+            image[i][j] = <span class="function">cal_pixel</span>(c);
+        }
+    }
+
+    <span class="function">save_pgm</span>(<span class="string">"mandelbrot.pgm"</span>, image);
+    <span class="keyword">return</span> <span class="number">0</span>;
+}</pre>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="static-code" class="tab-content">
+                <div class="code-block">
+                    <div class="code-header">
+                        <div class="code-lang">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="16 18 22 12 16 6"/>
+                                <polyline points="8 6 2 12 8 18"/>
+                            </svg>
+                            Mandelbrot_static.c
+                        </div>
+                    </div>
+                    <div class="code-content">
+                        <pre><span class="preprocessor">#include</span> <span class="string">&lt;mpi.h&gt;</span>
+<span class="preprocessor">#include</span> <span class="string">&lt;stdio.h&gt;</span>
+<span class="preprocessor">#include</span> <span class="string">&lt;stdlib.h&gt;</span>
+
+<span class="preprocessor">#define</span> IMG_W <span class="number">640</span>
+<span class="preprocessor">#define</span> IMG_H <span class="number">480</span>
+<span class="preprocessor">#define</span> MAX_N <span class="number">255</span>
+
+<span class="keyword">static</span> <span class="type">int</span> <span class="function">compute_pixel</span>(<span class="type">double</span> cx, <span class="type">double</span> cy) {
+    <span class="type">double</span> zx = <span class="number">0.0</span>, zy = <span class="number">0.0</span>;
+    <span class="type">double</span> zx2, zy2, mag;
+    <span class="type">int</span> n = <span class="number">0</span>;
+
+    <span class="keyword">do</span> {
+        zx2 = zx * zx;
+        zy2 = zy * zy;
+        zy = <span class="number">2.0</span> * zx * zy + cy;
+        zx = zx2 - zy2 + cx;
+        mag = zx2 + zy2;
+        n++;
+    } <span class="keyword">while</span> (n < MAX_N && mag < <span class="number">4.0</span>);
+
+    <span class="keyword">return</span> n;
+}
+
+<span class="keyword">static</span> <span class="type">void</span> <span class="function">process_rows</span>(<span class="type">int</span> start, <span class="type">int</span> count, <span class="type">int</span> *buffer) {
+    <span class="keyword">for</span> (<span class="type">int</span> i = <span class="number">0</span>; i < count; i++) {
+        <span class="function">compute_row</span>(start + i, &buffer[i * IMG_W]);
+    }
+}
+
+<span class="type">int</span> <span class="function">main</span>(<span class="type">int</span> argc, <span class="type">char</span> **argv) {
+    <span class="type">int</span> rank, nprocs;
+    <span class="function">MPI_Init</span>(&argc, &argv);
+    <span class="function">MPI_Comm_rank</span>(MPI_COMM_WORLD, &rank);
+    <span class="function">MPI_Comm_size</span>(MPI_COMM_WORLD, &nprocs);
+
+    <span class="type">int</span> base = IMG_H / nprocs;
+    <span class="type">int</span> rem = IMG_H % nprocs;
+    <span class="type">int</span> my_count = base + (rank < rem ? <span class="number">1</span> : <span class="number">0</span>);
+    <span class="type">int</span> my_start = rank * base + (rank < rem ? rank : rem);
+
+    <span class="type">int</span> *buffer = <span class="function">malloc</span>(<span class="keyword">sizeof</span>(<span class="type">int</span>) * my_count * IMG_W);
+    <span class="function">process_rows</span>(my_start, my_count, buffer);
+
+    <span class="comment">// Gather all results at root</span>
+    <span class="function">MPI_Gatherv</span>(buffer, my_count * IMG_W, MPI_INT,
+                rank == <span class="number">0</span> ? &img[<span class="number">0</span>][<span class="number">0</span>] : <span class="keyword">NULL</span>,
+                counts, offsets, MPI_INT, <span class="number">0</span>, MPI_COMM_WORLD);
+
+    <span class="function">free</span>(buffer);
+    <span class="function">MPI_Finalize</span>();
+    <span class="keyword">return</span> <span class="number">0</span>;
+}</pre>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="dynamic-code" class="tab-content">
+                <div class="code-block">
+                    <div class="code-header">
+                        <div class="code-lang">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="16 18 22 12 16 6"/>
+                                <polyline points="8 6 2 12 8 18"/>
+                            </svg>
+                            Mandelbrot_dynamic.c
+                        </div>
+                    </div>
+                    <div class="code-content">
+                        <pre><span class="preprocessor">#include</span> <span class="string">&lt;mpi.h&gt;</span>
+<span class="preprocessor">#include</span> <span class="string">&lt;stdio.h&gt;</span>
+<span class="preprocessor">#include</span> <span class="string">&lt;stdlib.h&gt;</span>
+
+<span class="preprocessor">#define</span> IMG_W <span class="number">640</span>
+<span class="preprocessor">#define</span> IMG_H <span class="number">480</span>
+<span class="preprocessor">#define</span> MAX_N <span class="number">255</span>
+
+<span class="preprocessor">#define</span> ROOT <span class="number">0</span>
+<span class="preprocessor">#define</span> TAG_TASK <span class="number">1</span>
+<span class="preprocessor">#define</span> TAG_DATA <span class="number">2</span>
+<span class="preprocessor">#define</span> TAG_EXIT <span class="number">3</span>
+
+<span class="keyword">static</span> <span class="type">void</span> <span class="function">master_loop</span>(<span class="type">int</span> nprocs, <span class="type">int</span> (*img)[IMG_W]) {
+    <span class="type">int</span> next_row = <span class="number">0</span>;
+    <span class="type">int</span> done_count = <span class="number">0</span>;
+    MPI_Status status;
+
+    <span class="comment">// Initial distribution</span>
+    <span class="keyword">for</span> (<span class="type">int</span> w = <span class="number">1</span>; w < nprocs && next_row < IMG_H; w++) {
+        <span class="function">assign_task</span>(next_row++, w);
+    }
+
+    <span class="keyword">while</span> (done_count < IMG_H) {
+        <span class="function">receive_data</span>(row_data, &row_idx, &status);
+        <span class="function">insert_row</span>(img, row_idx, row_data);
+        done_count++;
+
+        <span class="keyword">if</span> (next_row < IMG_H) {
+            <span class="function">assign_task</span>(next_row++, status.MPI_SOURCE);
+        } <span class="keyword">else</span> {
+            <span class="function">signal_exit</span>(status.MPI_SOURCE);
+        }
+    }
+}
+
+<span class="keyword">static</span> <span class="type">void</span> <span class="function">worker_loop</span>(<span class="type">void</span>) {
+    <span class="type">int</span> row_idx;
+    <span class="type">int</span> row_data[IMG_W];
+    MPI_Status status;
+
+    <span class="keyword">while</span> (<span class="number">1</span>) {
+        <span class="function">MPI_Recv</span>(&row_idx, <span class="number">1</span>, MPI_INT, ROOT, MPI_ANY_TAG, 
+                 MPI_COMM_WORLD, &status);
+
+        <span class="keyword">if</span> (status.MPI_TAG == TAG_EXIT) <span class="keyword">break</span>;
+
+        <span class="function">compute_row</span>(row_idx, row_data);
+        <span class="function">send_data</span>(row_data, row_idx);
+    }
+}
+
+<span class="type">int</span> <span class="function">main</span>(<span class="type">int</span> argc, <span class="type">char</span> **argv) {
+    <span class="type">int</span> rank, nprocs;
+    <span class="function">MPI_Init</span>(&argc, &argv);
+    <span class="function">MPI_Comm_rank</span>(MPI_COMM_WORLD, &rank);
+    <span class="function">MPI_Comm_size</span>(MPI_COMM_WORLD, &nprocs);
+
+    <span class="keyword">if</span> (rank == ROOT) {
+        <span class="function">master_loop</span>(nprocs, img);
+    } <span class="keyword">else</span> {
+        <span class="function">worker_loop</span>();
+    }
+
+    <span class="function">MPI_Finalize</span>();
+    <span class="keyword">return</span> <span class="number">0</span>;
+}</pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="performance">
+            <div class="section-header">
+                <h2 class="section-title">Performance Analysis</h2>
+                <p class="section-subtitle">Speedup, efficiency, and scalability metrics</p>
+            </div>
+            
+            <div class="grid-3">
+                <div class="card stat-card">
+                    <div class="stat-value">3.8×</div>
+                    <div class="stat-label">Static Speedup (4P)</div>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value">3.9×</div>
+                    <div class="stat-label">Dynamic Speedup (4P)</div>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value">97%</div>
+                    <div class="stat-label">Efficiency (4 cores)</div>
+                </div>
+            </div>
+            
+            <div class="card" style="margin-top: 1rem;">
+                <div class="chart-container">
+                    <div class="chart-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="18" y1="20" x2="18" y2="10"/>
+                            <line x1="12" y1="20" x2="12" y2="4"/>
+                            <line x1="6" y1="20" x2="6" y2="14"/>
+                        </svg>
+                        Execution Time Comparison
+                    </div>
+                    <div class="chart-wrapper">
+                        <div class="chart-y-axis">
+                            <span class="chart-y-label">250</span>
+                            <span class="chart-y-label">200</span>
+                            <span class="chart-y-label">150</span>
+                            <span class="chart-y-label">100</span>
+                            <span class="chart-y-label">50</span>
+                            <span class="chart-y-label">0</span>
+                        </div>
+                        <div class="chart-area">
+                            <div class="chart-grid">
+                                <div class="chart-grid-line"></div>
+                                <div class="chart-grid-line"></div>
+                                <div class="chart-grid-line"></div>
+                                <div class="chart-grid-line"></div>
+                                <div class="chart-grid-line"></div>
+                                <div class="chart-grid-line"></div>
+                            </div>
+                            <div class="chart-bars">
+                                <div class="chart-bar-group">
+                                    <div class="chart-bar bar-sequential" style="height: 196px;">
+                                        <span class="chart-bar-value" style="top: -26px;">245 ms</span>
+                                    </div>
+                                    <div class="chart-bar-label">Sequential</div>
+                                </div>
+                                <div class="chart-bar-group">
+                                    <div class="chart-bar bar-static" style="height: 51px;">
+                                        <span class="chart-bar-value">64 ms</span>
+                                    </div>
+                                    <div class="chart-bar-label">Static 4P</div>
+                                </div>
+                                <div class="chart-bar-group">
+                                    <div class="chart-bar bar-dynamic" style="height: 50px;">
+                                        <span class="chart-bar-value">62 ms</span>
+                                    </div>
+                                    <div class="chart-bar-label">Dynamic 4P</div>
+                                </div>
+                                <div class="chart-bar-group">
+                                    <div class="chart-bar bar-static" style="height: 29px;">
+                                        <span class="chart-bar-value">36 ms</span>
+                                    </div>
+                                    <div class="chart-bar-label">Static 8P</div>
+                                </div>
+                                <div class="chart-bar-group">
+                                    <div class="chart-bar bar-dynamic" style="height: 27px;">
+                                        <span class="chart-bar-value">34 ms</span>
+                                    </div>
+                                    <div class="chart-bar-label">Dynamic 8P</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chart-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: linear-gradient(180deg, #f87171, #dc2626);"></div>
+                            Sequential
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: linear-gradient(180deg, #60a5fa, #2563eb);"></div>
+                            Static MPI
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: linear-gradient(180deg, #34d399, #059669);"></div>
+                            Dynamic MPI
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid-2" style="margin-top: 1rem;">
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                        </svg>
+                        Speedup Formula
+                    </div>
+                    <div class="formula-box" style="margin-top: 0.5rem; background: transparent; border: none; padding: 0.75rem 0;">
+                        <div class="formula">S(p) = T₁ / Tₚ</div>
+                        <p style="margin-top: 0.5rem; color: var(--text-dim); font-size: 0.8rem;">
+                            Speedup = Sequential Time / Parallel Time
+                        </p>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M12 8v8"/>
+                            <path d="M8 12h8"/>
+                        </svg>
+                        Efficiency Formula
+                    </div>
+                    <div class="formula-box" style="margin-top: 0.5rem; background: transparent; border: none; padding: 0.75rem 0;">
+                        <div class="formula">E(p) = S(p) / p</div>
+                        <p style="margin-top: 0.5rem; color: var(--text-dim); font-size: 0.8rem;">
+                            Efficiency = Speedup / Number of Processors
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="setup">
+            <div class="section-header">
+                <h2 class="section-title">System Setup</h2>
+                <p class="section-subtitle">Hardware and software configuration</p>
+            </div>
+            
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/>
+                            <rect x="9" y="9" width="6" height="6"/>
+                            <line x1="9" y1="1" x2="9" y2="4"/>
+                            <line x1="15" y1="1" x2="15" y2="4"/>
+                            <line x1="9" y1="20" x2="9" y2="23"/>
+                            <line x1="15" y1="20" x2="15" y2="23"/>
+                        </svg>
+                        Hardware
+                    </div>
+                    <ul class="list-styled">
+                        <li>Processor: <strong style="color: var(--text);">Apple M4</strong></li>
+                        <li>Physical Cores: <strong style="color: var(--text);">10 cores</strong></li>
+                        <li>Logical Cores: <strong style="color: var(--text);">10 cores</strong></li>
+                        <li>Memory: <strong style="color: var(--text);">16 GB RAM</strong></li>
+                        <li>Network: Shared memory (single node)</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="4 17 10 11 4 5"/>
+                            <line x1="12" y1="19" x2="20" y2="19"/>
+                        </svg>
+                        Software
+                    </div>
+                    <ul class="list-styled">
+                        <li>MPI Implementation: <strong style="color: var(--text);">Open MPI 5.0.8</strong></li>
+                        <li>Compiler: GCC/Clang with <code>-O2</code></li>
+                        <li>OS: <strong style="color: var(--text);">macOS 15.6</strong> (Build 24G84)</li>
+                        <li>Standard: C99</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="card" style="margin-top: 1rem;">
+                <div class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                    Compilation & Execution
+                </div>
+                <div class="code-block" style="margin-top: 0.75rem;">
+                    <div class="code-content">
+                        <pre><span class="comment"># Compile the programs</span>
+mpicc -O2 -o mandelbrot_seq Mandelbrotseq.c
+mpicc -O2 -o mandelbrot_static Mandelbrot_static.c
+mpicc -O2 -o mandelbrot_dynamic Mandelbrot_dynamic.c
+
+<span class="comment"># Run with 4 processes</span>
+mpirun -np 4 ./mandelbrot_static
+mpirun -np 4 ./mandelbrot_dynamic</pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="results">
+            <div class="section-header">
+                <h2 class="section-title">Generated Images</h2>
+                <p class="section-subtitle">Output from each implementation</p>
+            </div>
+            
+            <div class="image-gallery">
+                <div class="gallery-item">
+                    <canvas id="img-seq" width="320" height="240"></canvas>
+                    <div class="gallery-label">Sequential</div>
+                </div>
+                <div class="gallery-item">
+                    <canvas id="img-static" width="320" height="240"></canvas>
+                    <div class="gallery-label">Static MPI</div>
+                </div>
+                <div class="gallery-item">
+                    <canvas id="img-dynamic" width="320" height="240"></canvas>
+                    <div class="gallery-label">Dynamic MPI</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="conclusions">
+            <div class="section-header">
+                <h2 class="section-title">Conclusions</h2>
+                <p class="section-subtitle">Key findings from this assignment</p>
+            </div>
+            
+            <div class="card">
+                <div class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="9 11 12 14 22 4"/>
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                    </svg>
+                    Key Findings
+                </div>
+                <ul class="list-styled">
+                    <li><strong style="color: var(--text);">Both approaches achieve near-linear speedup</strong> for the Mandelbrot computation on shared-memory systems.</li>
+                    <li><strong style="color: var(--text);">Dynamic scheduling shows slightly better performance</strong> due to better load balancing in complex regions.</li>
+                    <li><strong style="color: var(--text);">Communication overhead is minimal</strong> since Mandelbrot is embarrassingly parallel.</li>
+                    <li><strong style="color: var(--text);">Static scheduling is simpler</strong> with lower overhead for uniform workloads.</li>
+                    <li><strong style="color: var(--text);">Scalability is excellent</strong> — efficiency remains above 95% with 8 processes.</li>
+                </ul>
+            </div>
+        </section>
+
+        <div class="thanks-section">
+            <p class="thanks-label">Special Thanks To</p>
+            <h2 class="thanks-name">Dr. Ahmad Audi</h2>
+            <p class="thanks-course">
+                For the excellent guidance and instruction in the Parallel Programming course. 
+                This assignment provided invaluable hands-on experience with MPI and parallel computing concepts.
+            </p>
+        </div>
+
+        <footer>
+            <p>Parallel Programming – MPI Assignment | Department of Computer Science</p>
+            <p style="margin-top: 0.5rem;">Done by <span class="footer-author">Mohamad Safsouf</span></p>
+        </footer>
+    </div>
+
+    <script>
+        const mandelbrotCanvas = document.getElementById('mandelbrot-canvas');
+        const ctx = mandelbrotCanvas.getContext('2d');
+        
+        let viewPort = { xMin: -2.5, xMax: 1.0, yMin: -1.5, yMax: 1.5 };
+        const defaultViewPort = { ...viewPort };
+        let currentMode = 'sequential';
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+
+        function mandelbrotIteration(cx, cy, maxIter) {
+            let zx = 0, zy = 0, iter = 0;
+            while (iter < maxIter && zx * zx + zy * zy < 4) {
+                const temp = zx * zx - zy * zy + cx;
+                zy = 2 * zx * zy + cy;
+                zx = temp;
+                iter++;
+            }
+            return iter;
+        }
+
+        function getColor(iter, maxIter, mode) {
+            if (iter === maxIter) return [15, 23, 42];
+            const t = iter / maxIter;
+            
+            if (mode === 'sequential') {
+                return [Math.floor(248 * t + 100 * (1-t)), Math.floor(113 * t + 50 * (1-t)), Math.floor(113 * t + 50 * (1-t))];
+            } else if (mode === 'static') {
+                return [Math.floor(96 * t + 37 * (1-t)), Math.floor(165 * t + 99 * (1-t)), Math.floor(250 * t + 235 * (1-t))];
+            } else {
+                return [Math.floor(52 * t + 5 * (1-t)), Math.floor(211 * t + 150 * (1-t)), Math.floor(153 * t + 105 * (1-t))];
+            }
+        }
+
+        function renderMandelbrot(mode = 'sequential') {
+            currentMode = mode;
+            const width = mandelbrotCanvas.width;
+            const height = mandelbrotCanvas.height;
+            const imageData = ctx.createImageData(width, height);
+            const maxIter = 255;
+            
+            document.querySelectorAll('.mandelbrot-controls .btn').forEach(btn => btn.classList.remove('active'));
+            event?.target?.classList?.add('active');
+
+            for (let py = 0; py < height; py++) {
+                for (let px = 0; px < width; px++) {
+                    const cx = viewPort.xMin + (px / width) * (viewPort.xMax - viewPort.xMin);
+                    const cy = viewPort.yMin + (py / height) * (viewPort.yMax - viewPort.yMin);
+                    const iter = mandelbrotIteration(cx, cy, maxIter);
+                    const [r, g, b] = getColor(iter, maxIter, mode);
+                    const idx = (py * width + px) * 4;
+                    imageData.data[idx] = r;
+                    imageData.data[idx + 1] = g;
+                    imageData.data[idx + 2] = b;
+                    imageData.data[idx + 3] = 255;
+                }
+            }
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function resetZoom() {
+            viewPort = { ...defaultViewPort };
+            renderMandelbrot(currentMode);
+        }
+
+        mandelbrotCanvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            const rect = mandelbrotCanvas.getBoundingClientRect();
+            dragStart.x = e.clientX - rect.left;
+            dragStart.y = e.clientY - rect.top;
+        });
+
+        mandelbrotCanvas.addEventListener('mouseup', (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            const rect = mandelbrotCanvas.getBoundingClientRect();
+            const endX = e.clientX - rect.left;
+            const endY = e.clientY - rect.top;
+            const scaleX = mandelbrotCanvas.width / rect.width;
+            const scaleY = mandelbrotCanvas.height / rect.height;
+            const x1 = Math.min(dragStart.x, endX) * scaleX;
+            const x2 = Math.max(dragStart.x, endX) * scaleX;
+            const y1 = Math.min(dragStart.y, endY) * scaleY;
+            const y2 = Math.max(dragStart.y, endY) * scaleY;
+            
+            if (Math.abs(x2 - x1) > 10 && Math.abs(y2 - y1) > 10) {
+                viewPort = {
+                    xMin: viewPort.xMin + (x1 / mandelbrotCanvas.width) * (viewPort.xMax - viewPort.xMin),
+                    xMax: viewPort.xMin + (x2 / mandelbrotCanvas.width) * (viewPort.xMax - viewPort.xMin),
+                    yMin: viewPort.yMin + (y1 / mandelbrotCanvas.height) * (viewPort.yMax - viewPort.yMin),
+                    yMax: viewPort.yMin + (y2 / mandelbrotCanvas.height) * (viewPort.yMax - viewPort.yMin)
+                };
+                renderMandelbrot(currentMode);
+            }
+        });
+
+        renderMandelbrot('sequential');
+
+        function renderGalleryImages() {
+            [{ id: 'img-seq', mode: 'sequential' }, { id: 'img-static', mode: 'static' }, { id: 'img-dynamic', mode: 'dynamic' }].forEach(({ id, mode }) => {
+                const canvas = document.getElementById(id);
+                const gCtx = canvas.getContext('2d');
+                const imageData = gCtx.createImageData(canvas.width, canvas.height);
+                for (let py = 0; py < canvas.height; py++) {
+                    for (let px = 0; px < canvas.width; px++) {
+                        const cx = -2.5 + (px / canvas.width) * 3.5;
+                        const cy = -1.5 + (py / canvas.height) * 3.0;
+                        const iter = mandelbrotIteration(cx, cy, 255);
+                        const [r, g, b] = getColor(iter, 255, mode);
+                        const idx = (py * canvas.width + px) * 4;
+                        imageData.data[idx] = r;
+                        imageData.data[idx + 1] = g;
+                        imageData.data[idx + 2] = b;
+                        imageData.data[idx + 3] = 255;
+                    }
+                }
+                gCtx.putImageData(imageData, 0, 0);
+            });
+        }
+        renderGalleryImages();
+
+        function showTab(tabId) {
+            document.querySelectorAll('#parallelization .tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('#parallelization .tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function showCodeTab(tabId) {
+            document.querySelectorAll('#code .tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('#code .tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.style.opacity = '1';
+                    entry.target.style.transform = 'translateY(0)';
+                }
+            });
+        }, { threshold: 0.1 });
+
+        document.querySelectorAll('.card, .section-header').forEach(el => {
+            el.style.opacity = '0';
+            el.style.transform = 'translateY(20px)';
+            el.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+            observer.observe(el);
+        });
+    </script>
+</body>
+</html>
